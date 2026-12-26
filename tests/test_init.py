@@ -173,6 +173,34 @@ async def test_outage_keeps_state_for_ten_minutes(
     assert len([r for r in caplog.records if DOMAIN in r.name]) == 1
 
 
+@pytest.mark.parametrize("seconds", [240, 420, 3600])
+async def test_outage_with_long_stored_interval(
+    hass: HomeAssistant, cloud: FakeCloud, freezer, seconds
+) -> None:
+    """The 10 minutes also count if the entry polls less often."""
+    entry = add_entry(hass, options={"scan_interval": seconds})
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    good = cloud.state
+    cloud.state = {"json": OFFLINE}
+    await _poll(hass, freezer, seconds + 1)
+    assert hass.states.get(MOWER).state == "docked"
+    for _ in range(9):
+        await _poll(hass, freezer)
+    assert hass.states.get(MOWER).state == "docked"
+    await _poll(hass, freezer, 60)
+    assert hass.states.get(MOWER).state == "unavailable"
+
+    # After that, the stored interval counts again
+    cloud.polls.clear()
+    await _poll(hass, freezer, seconds - 2)
+    assert cloud.polls == []
+    cloud.state = good
+    await _poll(hass, freezer, 3)
+    assert hass.states.get(MOWER).state == "docked"
+    assert entry.runtime_data.update_interval == timedelta(seconds=seconds)
+
+
 async def test_schema_warning_is_logged_once(
     hass: HomeAssistant, entry, cloud: FakeCloud, freezer, caplog
 ) -> None:

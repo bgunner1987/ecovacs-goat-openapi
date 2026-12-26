@@ -25,6 +25,7 @@ from homeassistant.helpers import (
 from .commands import async_pause_mowing, async_return_to_base, async_start_mowing
 from .const import CONF_NICKNAME, DOMAIN
 from .coordinator import EcovacsGoatConfigEntry, EcovacsGoatCoordinator
+from .entity import entity_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,7 +67,14 @@ def _async_targeted_entries(
         for entity in er.async_entries_for_config_entry(
             entity_registry, entry.entry_id
         ):
-            if entity.domain != LAWN_MOWER_DOMAIN or entity.entity_id in excluded:
+            # An entry can have leftover entities of a mower it no longer controls:
+            # older versions allowed to switch the entry to another nickname.
+            if (
+                entity.domain != LAWN_MOWER_DOMAIN
+                or entity.unique_id != entity_unique_id(entry, "mower")
+                or entity.disabled
+                or entity.entity_id in excluded
+            ):
                 continue
             missing.discard(entity.entity_id)
             # A device that was picked directly counts even if its mower entity
@@ -82,10 +90,10 @@ def _async_targeted_entries(
 
 
 @callback
-def _async_resolve_mowers(
+def _async_resolve_entries(
     hass: HomeAssistant, call: ServiceCall
-) -> list[tuple[EcovacsGoatCoordinator, str]]:
-    """Return the coordinator and nickname of every mower the call is meant for.
+) -> list[EcovacsGoatConfigEntry]:
+    """Return the config entry of every mower the call is meant for.
 
     Never guesses: if it is not clear which mower is meant, the call fails.
     """
@@ -107,7 +115,8 @@ def _async_resolve_mowers(
     else:
         entries = [service.async_get_config_entry(hass, DOMAIN, entry_id)]
 
-    if nickname is not None and len(entries) != 1:
+    # Without a target, the nickname may be another mower of the only account
+    if nickname is not None and (has_target or len(entries) != 1):
         entries = [entry for entry in entries if entry.data[CONF_NICKNAME] == nickname]
         if len(entries) != 1:
             raise ServiceValidationError(
@@ -115,16 +124,7 @@ def _async_resolve_mowers(
                 translation_key="nickname_not_found",
                 translation_placeholders={"nickname": nickname},
             )
-
-    mowers: list[tuple[EcovacsGoatCoordinator, str]] = []
-    for entry in entries:
-        # Raises a translated error if the entry is not loaded
-        loaded: EcovacsGoatConfigEntry = service.async_get_config_entry(
-            hass, DOMAIN, entry.entry_id
-        )
-        coordinator = loaded.runtime_data
-        mowers.append((coordinator, nickname or coordinator.nickname))
-    return mowers
+    return entries
 
 
 async def _async_refresh(
@@ -151,8 +151,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
         async def async_handle(call: ServiceCall) -> None:
             first_error: HomeAssistantError | None = None
-            for coordinator, nickname in _async_resolve_mowers(hass, call):
+            for entry in _async_resolve_entries(hass, call):
                 try:
+                    # Raises a translated error if the entry is not loaded
+                    loaded: EcovacsGoatConfigEntry = service.async_get_config_entry(
+                        hass, DOMAIN, entry.entry_id
+                    )
+                    coordinator = loaded.runtime_data
+                    nickname = call.data.get(CONF_NICKNAME) or coordinator.nickname
                     await command(
                         coordinator,
                         nickname,

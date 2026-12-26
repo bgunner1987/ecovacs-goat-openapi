@@ -1,6 +1,7 @@
 """Regression tests for retaining the last valid coordinator state."""
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
 from types import SimpleNamespace
 
@@ -36,6 +37,7 @@ def coordinator_with(api, previous):
     coordinator._last_work_state_error = None
     coordinator._invalid_work_state_logged = False
     coordinator._failing_since = None
+    coordinator._regular_interval = timedelta(seconds=60)
     coordinator.left_station = False
     coordinator.last_update_success = True
     return coordinator

@@ -123,7 +123,7 @@ With a single mower they need no data. Otherwise, say which mower you mean:
 | --- | --- |
 | `target` | The mower as entity or device, or an area, floor, or label that contains it |
 | `config_entry_id` | Optional: the ID of the config entry of the mower |
-| `nickname` | Optional, not for `refresh`: the name of the mower in the Ecovacs app. Selects one of several entries, or another mower of the same account. |
+| `nickname` | Optional, not for `refresh`: the name of the mower in the Ecovacs app. Selects one of several entries. Without a target and with a single entry, it can also be another mower of the same account. |
 
 All actions fail with an error if Ecovacs rejects the command, reports the mower as offline, or does not confirm the command. In the last case the mower may have received it anyway, so look at the mower.
 

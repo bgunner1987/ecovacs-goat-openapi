@@ -77,12 +77,15 @@ class EcovacsGoatCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_SECONDS),
             )
         )
+        self._regular_interval = timedelta(
+            seconds=max(MIN_SCAN_INTERVAL_SECONDS, seconds)
+        )
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=f"{DOMAIN}_{self.nickname}",
-            update_interval=timedelta(seconds=max(MIN_SCAN_INTERVAL_SECONDS, seconds)),
+            update_interval=self._regular_interval,
         )
 
     @property
@@ -140,7 +143,14 @@ class EcovacsGoatCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             or not self.last_update_success
             or now - self._failing_since >= MAX_STATE_AGE
         ):
+            self.update_interval = self._regular_interval
             return None
+        # With a long interval the next update would come too late to notice that
+        # the state is no longer usable. The second makes up for the rounding.
+        self.update_interval = min(
+            self._regular_interval,
+            self._failing_since + MAX_STATE_AGE - now + timedelta(seconds=1),
+        )
         return self.data
 
     @override
@@ -191,6 +201,7 @@ class EcovacsGoatCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_work_state_error = None
         self._invalid_work_state_logged = False
         self._failing_since = None
+        self.update_interval = self._regular_interval
 
         charge_state = str(work_state.get("chargeSt", "")).lower()
         if charge_state in DOCKED_STATES:

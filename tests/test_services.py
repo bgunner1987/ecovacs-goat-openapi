@@ -109,6 +109,57 @@ async def test_target_without_mower(
     assert cloud.commands == []
 
 
+async def test_disabled_mower_entity(
+    hass: HomeAssistant, entry, cloud: FakeCloud
+) -> None:
+    """A mower whose entity was disabled is not started, however it is targeted."""
+    device_id = _device_id(hass, entry)
+    er.async_get(hass).async_update_entity(
+        "lawn_mower.goat", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    for target in (
+        {"entity_id": "lawn_mower.goat"},
+        {"device_id": device_id},
+        {"entity_id": "all"},
+    ):
+        with pytest.raises(ServiceValidationError) as error:
+            await _call(hass, "start_mowing", target=target)
+        assert error.value.translation_key == "no_mower_targeted"
+    assert cloud.commands == []
+
+
+async def test_leftovers_of_another_mower(
+    hass: HomeAssistant, cloud: FakeCloud
+) -> None:
+    """Up to version 0.3.1 an entry could be switched to another nickname.
+
+    The device and the entities of the first nickname stayed registered. They must
+    not start the mower the entry controls now, nor send a command twice.
+    """
+    entry = add_entry(hass)
+    old_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "Old")}
+    )
+    er.async_get(hass).async_get_or_create(
+        "lawn_mower",
+        DOMAIN,
+        "ecovacs_goat_openapi_Old_mower",
+        suggested_object_id="old",
+        config_entry=entry,
+        device_id=old_device.id,
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    for target in ({"entity_id": "lawn_mower.old"}, {"device_id": old_device.id}):
+        with pytest.raises(ServiceValidationError) as error:
+            await _call(hass, "start_mowing", target=target)
+        assert error.value.translation_key == "no_mower_targeted"
+    assert cloud.commands == []
+
+    await _call(hass, "start_mowing", {"entity_id": "all"})
+    assert cloud.commands == [("GOAT", "Clean", "s")]
+
+
 async def test_typo_in_target_is_logged(
     hass: HomeAssistant, entry, cloud: FakeCloud, caplog
 ) -> None:
@@ -139,6 +190,20 @@ async def test_two_mowers_need_a_choice(
     await _call(hass, data={"nickname": "GOAT", "entity_id": "all"})
     await _call(hass, data={"config_entry_id": second.entry_id})
     assert [command[0] for command in cloud.commands] == ["Second", "GOAT", "Second"]
+
+
+async def test_target_and_nickname_contradict(
+    hass: HomeAssistant, entry, cloud: FakeCloud
+) -> None:
+    """A command never goes to a mower outside of the target."""
+    target = {"entity_id": "lawn_mower.goat"}
+    with pytest.raises(ServiceValidationError) as error:
+        await _call(hass, "start_mowing", {"nickname": "Neighbour"}, target=target)
+    assert error.value.translation_key == "nickname_not_found"
+    assert cloud.commands == []
+
+    await _call(hass, "start_mowing", {"nickname": "GOAT"}, target=target)
+    assert cloud.commands == [("GOAT", "Clean", "s")]
 
 
 async def test_foreign_nickname_does_not_change_own_state(
@@ -176,6 +241,17 @@ async def test_one_failure_does_not_stop_the_others(
         await _call(hass, "return_to_base", {"entity_id": "all"})
     assert error.value.translation_key == "command_offline"
     assert [command[0] for command in cloud.commands] == ["GOAT", "Second"]
+
+
+async def test_entry_not_loaded_does_not_stop_the_others(
+    hass: HomeAssistant, entry, second, cloud: FakeCloud
+) -> None:
+    """The mowers that can be reached are paused, the failure is still reported."""
+    await hass.config_entries.async_unload(entry.entry_id)
+    with pytest.raises(ServiceValidationError) as error:
+        await _call(hass, target={"entity_id": "all"})
+    assert error.value.translation_key == "service_config_entry_not_loaded"
+    assert cloud.commands == [("Second", "Clean", "p")]
 
 
 async def test_refresh(hass: HomeAssistant, entry, cloud: FakeCloud) -> None:
