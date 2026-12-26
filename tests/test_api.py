@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from collections import deque
+import traceback
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from aiohttp import ClientResponseError
+from aiohttp import ClientConnectionError, ClientResponseError
 import pytest
 
 from custom_components.ecovacs_goat_openapi.api import (
@@ -12,8 +14,11 @@ from custom_components.ecovacs_goat_openapi.api import (
     EcovacsGoatApiError,
     EcovacsGoatAuthError,
     EcovacsGoatTransientError,
+    extract_error_info,
     extract_work_state,
     is_transient_api_error,
+    normalize_api_key,
+    normalize_base_url,
 )
 from custom_components.ecovacs_goat_openapi.const import ENDPOINT_ROBOT_CTL
 
@@ -211,3 +216,127 @@ class FakeSession:
     def post(self, *args, **kwargs):
         self.post_calls += 1
         return FakeResponseContext(FakeResponse(self.statuses.popleft()))
+
+
+@pytest.mark.parametrize(
+    ("pasted", "key"),
+    [
+        (" 'abc' ", "abc"),
+        ("", ""),
+        ("https://mcp.example/?ak=abc&x=1", "abc"),
+        ("https://mcp.example/?x=1", "https://mcp.example/?x=1"),
+        ("ECO_API_KEY=abc", "abc"),
+        ('{"env": {"ECO_API_KEY": "abc"}}', "abc"),
+        ('{"ak": 5}', '{"ak": 5}'),
+    ],
+)
+def test_normalize_api_key(pasted, key):
+    assert normalize_api_key(pasted) == key
+
+
+@pytest.mark.parametrize(
+    ("entered", "host"),
+    [
+        ("", "https://open.ecovacs.com"),
+        ("open.ecovacs.cn/portal?x=1", "https://open.ecovacs.cn"),
+        ("http://localhost:8080/", "http://localhost:8080"),
+    ],
+)
+def test_normalize_base_url(entered, host):
+    assert normalize_base_url(entered) == host
+
+
+@pytest.mark.asyncio
+async def test_empty_key_is_not_sent():
+    client = EcovacsGoatApiClient(SimpleNamespace(), " ", "")
+    with pytest.raises(EcovacsGoatAuthError):
+        await client.async_get_device_list()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (
+            ClientResponseError(
+                SimpleNamespace(real_url="https://open.ecovacs.com/x?ak=secret"), (), status=500
+            ),
+            EcovacsGoatApiError,
+        ),
+        (ClientConnectionError("https://open.ecovacs.com/x?ak=secret"), EcovacsGoatTransientError),
+    ],
+)
+async def test_api_key_is_not_part_of_errors(error, expected):
+    def fail(*_args, **_kwargs):
+        raise error
+
+    client = EcovacsGoatApiClient(SimpleNamespace(get=fail), "secret", "")
+    with pytest.raises(EcovacsGoatApiError) as raised:
+        await client.async_get_device_list()
+    assert type(raised.value) is expected
+    assert "secret" not in "".join(traceback.format_exception(raised.value))
+
+
+@pytest.mark.asyncio
+async def test_unsupported_fallback_does_not_hide_outage(monkeypatch):
+    """The outage stays temporary if only the fallback variants are rejected."""
+    monkeypatch.setattr("custom_components.ecovacs_goat_openapi.api.asyncio.sleep", AsyncMock())
+    timeout = EcovacsGoatTransientError("timeout")
+    rejected = EcovacsGoatApiError("HTTP error 405")
+    client = StubClient([timeout, timeout, rejected, rejected, rejected])
+    with pytest.raises(EcovacsGoatTransientError):
+        await client.async_get_work_state("GOAT")
+
+    client = StubClient([rejected] * 4)
+    with pytest.raises(EcovacsGoatApiError, match="405"):
+        await client.async_get_work_state("GOAT")
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ({"data": [{"x": 1}, {"unknown": [{"cleanSt": "s"}]}]}, {"cleanSt": "s"}),
+        ({"unknown": [{"ret": "fail", "errno": 1}]}, {"ret": "fail", "errno": 1}),
+        ({"ctl": {"data": '{"ret": "ok"}'}}, {"ret": "ok"}),
+        ({"data": "{broken"}, {}),
+    ],
+)
+def test_extract_work_state_unusual_shapes(response, expected):
+    assert extract_work_state(response) == expected
+
+
+def test_extract_work_state_stops_in_deep_payloads():
+    payload = {"cleanSt": "s", "ret": "ok"}
+    for _ in range(12):
+        payload = {"unknown": payload}
+    assert extract_work_state(payload) == {}
+    assert not extract_error_info({"code": None, "x": payload}).is_error
+
+
+@pytest.mark.parametrize(
+    ("payload", "is_error"),
+    [
+        ({"list": [{"alarm": "blade blocked"}]}, True),
+        ({"warnings": {"a": "none", "b": 0}}, False),
+        ({"fault": "normal"}, False),
+        ({"fault": None}, False),
+        ({"fault": 2.5}, True),
+    ],
+)
+def test_extract_error_info_markers(payload, is_error):
+    info = extract_error_info({"code": 0, "data": {"cleanSt": "h", **payload}})
+    assert info.is_error is is_error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirmed", [True, False])
+async def test_command_answer_in_deep_payload(confirmed):
+    answer = {"ret": "ok" if confirmed else "fail"}
+    for _ in range(3):
+        answer = {"data": [answer]}
+    client = StubClient([answer])
+    if confirmed:
+        await client.async_pause_mowing("GOAT")
+    else:
+        with pytest.raises(EcovacsGoatApiError, match="ret=fail"):
+            await client.async_pause_mowing("GOAT")

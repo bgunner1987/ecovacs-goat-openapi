@@ -23,7 +23,6 @@ from .api import (
     EcovacsGoatAuthError,
     EcovacsGoatInvalidHostError,
     extract_device_id,
-    extract_device_nickname,
     normalize_base_url,
 )
 from .const import (
@@ -215,11 +214,8 @@ class EcovacsGoatConfigFlow(ConfigFlow, domain=DOMAIN):
 
 def _device_choices(devices: list[dict[str, Any]]) -> dict[str, str]:
     """Return device choices keyed by nickname."""
-    choices: dict[str, str] = {}
-    for device in devices:
-        nickname = extract_device_nickname(device)
-        if not nickname:
-            continue
-        device_id = extract_device_id(device, nickname)
-        choices[nickname] = f"{nickname} ({device_id})"
-    return choices
+    return {
+        nickname: f"{nickname} ({extract_device_id(device, nickname)})"
+        for device in devices
+        for nickname in (device["nickname"],)
+    }

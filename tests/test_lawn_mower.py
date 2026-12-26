@@ -50,8 +50,10 @@ async def test_pause_rejection_becomes_home_assistant_error():
     )
     entity = SimpleNamespace(coordinator=coordinator, _nickname="GOAT")
 
-    with pytest.raises(HomeAssistantError, match="konnte nicht pausiert werden"):
+    with pytest.raises(HomeAssistantError) as error:
         await EcovacsGoatLawnMower.async_pause(entity)
+    assert error.value.translation_key == "pause_rejected"
+    assert error.value.translation_placeholders == {"nickname": "GOAT", "error": "rejected"}
 
     coordinator.async_set_local_activity.assert_not_called()
     coordinator.async_request_refresh.assert_not_awaited()

@@ -34,6 +34,10 @@ def coordinator_with(api, previous):
     coordinator._local_activity_override = None
     coordinator._local_activity_override_until = None
     coordinator._last_work_state_error = None
+    coordinator._invalid_work_state_logged = False
+    coordinator._failing_since = None
+    coordinator.left_station = False
+    coordinator.last_update_success = True
     return coordinator
 
 
@@ -98,10 +102,10 @@ async def test_known_temporary_failure_warns_once_without_schema_warning(
     assert await coordinator._async_update_data() is previous
     assert await coordinator._async_update_data() is previous
 
-    warnings = _coordinator_warnings(caplog)
-    assert sum(expected_message in record.message for record in warnings) == 1
-    assert not any("did not contain cleanSt/chargeSt/stationSt" in record.message for record in warnings)
-    assert not any("attempts=" in record.message or "raw_response=" in record.message for record in warnings)
+    logs = _coordinator_logs(caplog, logging.INFO)
+    assert sum(expected_message in record.message for record in logs) == 1
+    assert not any("did not contain cleanSt/chargeSt/stationSt" in record.message for record in logs)
+    assert not any("attempts=" in record.message or "raw_response=" in record.message for record in logs)
 
 
 @pytest.mark.asyncio
@@ -122,9 +126,9 @@ async def test_temporary_failure_change_warns_once_per_state(caplog):
     for _ in responses:
         assert await coordinator._async_update_data() is previous
 
-    warnings = _coordinator_warnings(caplog)
-    assert sum("errno=4200" in record.message for record in warnings) == 1
-    assert sum("errno=10004" in record.message for record in warnings) == 1
+    logs = _coordinator_logs(caplog, logging.INFO)
+    assert sum("errno=4200" in record.message for record in logs) == 1
+    assert sum("errno=10004" in record.message for record in logs) == 1
 
 
 @pytest.mark.asyncio
@@ -169,7 +173,7 @@ async def test_offline_after_recovery_warns_again(caplog):
     for _ in responses:
         await coordinator._async_update_data()
 
-    assert sum("is offline (errno=4200)" in record.message for record in _coordinator_warnings(caplog)) == 2
+    assert sum("is offline (errno=4200)" in record.message for record in _coordinator_logs(caplog, logging.INFO)) == 2
 
 
 @pytest.mark.asyncio
@@ -239,8 +243,12 @@ def _work_state_response(work_state):
 
 
 def _coordinator_warnings(caplog):
+    return _coordinator_logs(caplog, logging.WARNING)
+
+
+def _coordinator_logs(caplog, level):
     return [
         record
         for record in caplog.records
-        if record.name == LOGGER and record.levelno >= logging.WARNING
+        if record.name == LOGGER and record.levelno >= level
     ]

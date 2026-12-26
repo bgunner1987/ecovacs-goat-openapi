@@ -130,11 +130,6 @@ class EcovacsGoatApiClient:
         self._base_url = normalize_base_url(base_url)
         self._preferred_work_state_variant: str | None = None
 
-    @property
-    def base_url(self) -> str:
-        """Return configured API base URL."""
-        return self._base_url
-
     async def async_get_device_list(self) -> list[dict[str, Any]]:
         """Return all devices bound to the API key."""
         response = await self._request(ENDPOINT_ROBOT_DEVICE_LIST, {}, method="get")
@@ -158,7 +153,7 @@ class EcovacsGoatApiClient:
             elif isinstance(item, dict):
                 if name := extract_device_nickname(item):
                     devices.append(
-                        {"nickname": name, "nickName": name, "name": name, **item}
+                        {"nickName": name, "name": name, **item, "nickname": name}
                     )
         return devices
 
@@ -873,10 +868,7 @@ def _looks_like_error_value(value: str) -> bool:
 
 def _short_value(value: Any, limit: int = 160) -> str:
     """Return a short, JSON-ish representation for a sensor state."""
-    try:
-        text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
-    except TypeError:
-        text = str(value)
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
     if len(text) <= limit:
         return text
     return f"{text[:limit]}…"

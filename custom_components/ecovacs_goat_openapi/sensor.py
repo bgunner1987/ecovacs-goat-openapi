@@ -71,10 +71,7 @@ def _labelled_code(
 
 def _json_compact(value: Any, limit: int = 3000) -> str:
     """Return a compact JSON string, clipped to avoid huge state attributes."""
-    try:
-        text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
-    except TypeError:
-        text = str(value)
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
     if len(text) <= limit:
         return text
     return f"{text[:limit]}…"
