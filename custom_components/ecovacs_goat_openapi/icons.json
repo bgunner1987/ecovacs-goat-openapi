@@ -1,0 +1,38 @@
+{
+  "entity": {
+    "sensor": {
+      "error_reason": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "mowing_state": {
+        "default": "mdi:robot-mower"
+      },
+      "charging_state": {
+        "default": "mdi:ev-station"
+      },
+      "api_status": {
+        "default": "mdi:cloud-check-outline",
+        "state": {
+          "api_error": "mdi:cloud-alert-outline"
+        }
+      },
+      "raw_work_state": {
+        "default": "mdi:code-json"
+      }
+    }
+  },
+  "services": {
+    "start_mowing": {
+      "service": "mdi:play"
+    },
+    "pause_mowing": {
+      "service": "mdi:pause"
+    },
+    "return_to_base": {
+      "service": "mdi:home-import-outline"
+    },
+    "refresh": {
+      "service": "mdi:refresh"
+    }
+  }
+}

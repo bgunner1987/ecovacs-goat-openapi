@@ -1,12 +1,21 @@
 {
   "domain": "ecovacs_goat_openapi",
   "name": "Ecovacs GOAT Open API",
-  "codeowners": [],
+  "categories": [
+    "garden_plants"
+  ],
+  "codeowners": [
+    "@bgunner1987"
+  ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "documentation": "https://github.com/bgunner1987/ecovacs-goat-openapi",
-  "integration_type": "hub",
+  "integration_type": "device",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/bgunner1987/ecovacs-goat-openapi/issues",
+  "quality_scale": "platinum",
   "requirements": [],
-  "version": "0.3.1"
+  "version": "0.4.0"
 }

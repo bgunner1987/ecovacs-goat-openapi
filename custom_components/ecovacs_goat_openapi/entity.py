@@ -1,12 +1,11 @@
 """Base entities for Ecovacs GOAT Open API."""
-from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_BASE_URL, CONF_NICKNAME, DOMAIN
+from .const import CONF_BASE_URL, CONF_REGISTRY_NAME, DOMAIN
 from .coordinator import EcovacsGoatCoordinator
 
 
@@ -15,12 +14,18 @@ class EcovacsGoatEntity(CoordinatorEntity[EcovacsGoatCoordinator]):
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: EcovacsGoatCoordinator) -> None:
+    def __init__(self, coordinator: EcovacsGoatCoordinator, key: str) -> None:
         """Initialize base entity."""
         super().__init__(coordinator)
-        self._nickname = coordinator.entry.data[CONF_NICKNAME]
+        self._nickname = coordinator.nickname
+        registry_name = coordinator.config_entry.data.get(
+            CONF_REGISTRY_NAME, self._nickname
+        )
+        # Existing installations are registered with the domain in the unique ID,
+        # changing it would cost them their entity IDs and history.
+        self._attr_unique_id = f"{DOMAIN}_{registry_name}_{key}"  # pylint: disable=home-assistant-entity-unique-id-redundant-domain
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._nickname)},
+            identifiers={(DOMAIN, registry_name)},
             manufacturer="Ecovacs",
             name=self._nickname,
             model="GOAT A1600 RTK",
@@ -28,9 +33,10 @@ class EcovacsGoatEntity(CoordinatorEntity[EcovacsGoatCoordinator]):
         )
 
     @property
+    @override
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return common extra attributes."""
         return {
             "nickname": self._nickname,
-            "api_host": self.coordinator.entry.data.get(CONF_BASE_URL),
+            "api_host": self.coordinator.config_entry.data.get(CONF_BASE_URL),
         }

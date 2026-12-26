@@ -1,5 +1,4 @@
 """Constants for the Ecovacs GOAT Open API integration."""
-from __future__ import annotations
 
 from datetime import timedelta
 
@@ -8,11 +7,19 @@ DOMAIN = "ecovacs_goat_openapi"
 CONF_API_KEY = "api_key"
 CONF_BASE_URL = "base_url"
 CONF_NICKNAME = "nickname"
+# No longer offered in the UI, but a value stored by an older version is kept.
 CONF_SCAN_INTERVAL = "scan_interval"
+# Only stored after the mower was renamed: the nickname the entities and the
+# device were registered with, so a rename does not create new ones.
+CONF_REGISTRY_NAME = "registry_name"
 
 DEFAULT_BASE_URL = "https://open.ecovacs.com"
 DEFAULT_SCAN_INTERVAL_SECONDS = 60
-DEFAULT_SCAN_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL_SECONDS)
+MIN_SCAN_INTERVAL_SECONDS = 15
+
+# A short cloud or radio outage keeps the last known state. After this time the
+# state can no longer be trusted and the entities become unavailable.
+MAX_STATE_AGE = timedelta(minutes=10)
 
 ENDPOINT_ROBOT_CTL = "robot/ctl"
 ENDPOINT_ROBOT_DEVICE_LIST = "robot/deviceList"
@@ -29,8 +36,17 @@ ATTR_ERROR_DETAILS = "error_details"
 
 CLEAN_ACTION_START = "s"
 CLEAN_ACTION_RESUME = "r"
-
-# Command constants retained for compatibility and state decoding.
 CLEAN_ACTION_PAUSE = "p"
-# Stop is not exposed by this integration.
-CLEAN_ACTION_STOP = "h"
+
+# Values of cleanSt and chargeSt in lowercase
+MOWING_STATES = {"s", "r", "goposition", "findpet", "cruise", "buildmap"}
+PAUSED_STATES = {
+    "p",
+    "gopositionpause",
+    "findpetpause",
+    "cruisepause",
+    "buildmappause",
+}
+RETURNING_STATES = {"g", "go", "go-start", "returning"}
+RETURNING_PAUSED_STATE = "gp"
+DOCKED_STATES = {"sc", "wc", "charging", "charge", "docked"}

@@ -1,58 +1,66 @@
 start_mowing:
   target:
-    device:
+    entity:
       integration: ecovacs_goat_openapi
+      domain: lawn_mower
   fields:
     config_entry_id:
-      selector:
-        text:
       required: false
       example: "01H..."
-    nickname:
       selector:
-        text:
+        config_entry:
+          integration: ecovacs_goat_openapi
+    nickname:
       required: false
       example: "Mähmet"
+      selector:
+        text:
 
 return_to_base:
   target:
-    device:
+    entity:
       integration: ecovacs_goat_openapi
+      domain: lawn_mower
   fields:
     config_entry_id:
-      selector:
-        text:
       required: false
       example: "01H..."
-    nickname:
       selector:
-        text:
+        config_entry:
+          integration: ecovacs_goat_openapi
+    nickname:
       required: false
       example: "Mähmet"
+      selector:
+        text:
 
 pause_mowing:
   target:
-    device:
+    entity:
       integration: ecovacs_goat_openapi
+      domain: lawn_mower
   fields:
     config_entry_id:
-      selector:
-        text:
       required: false
       example: "01H..."
-    nickname:
       selector:
-        text:
+        config_entry:
+          integration: ecovacs_goat_openapi
+    nickname:
       required: false
       example: "Mähmet"
+      selector:
+        text:
 
 refresh:
   target:
-    device:
+    entity:
       integration: ecovacs_goat_openapi
+      domain: lawn_mower
   fields:
     config_entry_id:
-      selector:
-        text:
       required: false
       example: "01H..."
+      selector:
+        config_entry:
+          integration: ecovacs_goat_openapi

@@ -1,5 +1,6 @@
 {
   "name": "Ecovacs GOAT Open API",
   "render_readme": true,
-  "domains": ["ecovacs_goat_openapi"]
+  "domains": ["ecovacs_goat_openapi"],
+  "homeassistant": "2026.12.0"
 }

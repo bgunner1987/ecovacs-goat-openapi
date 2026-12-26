@@ -7,14 +7,21 @@
         "description": "Enter your server AK from the Ecovacs Open Platform.",
         "data": {
           "api_key": "API key / AK",
-          "base_url": "API host",
-          "scan_interval": "Update interval in seconds"
+          "base_url": "API host"
+        },
+        "data_description": {
+          "api_key": "The server AK (access key) from the Ecovacs Open Platform. The AK alone or a pasted URL that contains it both work.",
+          "base_url": "Leave the default unless Ecovacs gave you a different host for your region."
         }
       },
       "select_device": {
         "title": "Select GOAT",
         "data": {
           "nickname": "Device"
+        },
+        "description": "The API key gives access to several devices. Each one gets its own entry.",
+        "data_description": {
+          "nickname": "The mower to add."
         }
       },
       "reconfigure": {
@@ -22,8 +29,23 @@
         "data": {
           "api_key": "API key / AK",
           "base_url": "API host",
-          "nickname": "Device nickname",
-          "scan_interval": "Update interval in seconds"
+          "nickname": "Device nickname"
+        },
+        "description": "Change the access data, or enter the new nickname after you renamed the mower in the Ecovacs app. Entities and history are kept.",
+        "data_description": {
+          "api_key": "The server AK (access key) from the Ecovacs Open Platform. The AK alone or a pasted URL that contains it both work.",
+          "base_url": "Leave the default unless Ecovacs gave you a different host for your region.",
+          "nickname": "The name of the mower exactly as shown in the Ecovacs app."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew the API key",
+        "description": "Ecovacs rejected the API key for {nickname}. Enter a valid server AK from the Ecovacs Open Platform.",
+        "data": {
+          "api_key": "API key / AK"
+        },
+        "data_description": {
+          "api_key": "The server AK (access key) from the Ecovacs Open Platform. The AK alone or a pasted URL that contains it both work."
         }
       }
     },
@@ -31,20 +53,14 @@
       "cannot_connect": "Connection to Ecovacs Open API failed.",
       "invalid_auth": "API key was rejected by Ecovacs.",
       "no_devices": "No devices found for this API key.",
-      "device_not_found": "This device was not found for the API key."
+      "device_not_found": "This device was not found for the API key.",
+      "invalid_host": "This is not a valid host name.",
+      "wrong_account": "This API key belongs to an account without this mower.",
+      "wrong_device": "This is a different mower of your account. Add it as a new entry instead.",
+      "unknown": "Unexpected error."
     },
     "abort": {
       "already_configured": "This device is already configured."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Options",
-        "data": {
-          "scan_interval": "Update interval in seconds"
-        }
-      }
     }
   },
   "entity": {
@@ -64,29 +80,120 @@
         "name": "Charging state"
       },
       "api_status": {
-        "name": "API status"
+        "name": "API status",
+        "state": {
+          "ok": "OK",
+          "api_error": "API error"
+        }
       },
       "raw_work_state": {
-        "name": "Raw work state"
+        "name": "Raw work state",
+        "state": {
+          "available": "Available",
+          "no_work_state": "No work state"
+        }
       }
     }
   },
   "services": {
     "start_mowing": {
       "name": "Start mowing",
-      "description": "Starts or resumes the GOAT via Ecovacs Clean/s or Clean/r."
+      "description": "Starts or resumes the GOAT via Ecovacs Clean/s or Clean/r.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Config entry",
+          "description": "The entry of the mower. Only needed without a target and with more than one entry."
+        },
+        "nickname": {
+          "name": "Nickname",
+          "description": "The name of the mower in the Ecovacs app, if it differs from the one of the entry."
+        }
+      }
     },
     "pause_mowing": {
       "name": "Pause mowing",
-      "description": "Pauses the GOAT via Ecovacs Clean/p."
+      "description": "Pauses the GOAT via Ecovacs Clean/p.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Config entry",
+          "description": "The entry of the mower. Only needed without a target and with more than one entry."
+        },
+        "nickname": {
+          "name": "Nickname",
+          "description": "The name of the mower in the Ecovacs app, if it differs from the one of the entry."
+        }
+      }
     },
     "return_to_base": {
       "name": "Return to base",
-      "description": "Sends the GOAT to its charging station via Ecovacs Charge/go-start."
+      "description": "Sends the GOAT to its charging station via Ecovacs Charge/go-start.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Config entry",
+          "description": "The entry of the mower. Only needed without a target and with more than one entry."
+        },
+        "nickname": {
+          "name": "Nickname",
+          "description": "The name of the mower in the Ecovacs app, if it differs from the one of the entry."
+        }
+      }
     },
     "refresh": {
       "name": "Refresh status",
-      "description": "Immediately refreshes the working status."
+      "description": "Immediately refreshes the working status.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Config entry",
+          "description": "The entry of the mower. Only needed without a target and with more than one entry."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "cloud_unreachable": {
+      "message": "The Ecovacs Open API is not reachable: {error}"
+    },
+    "command_invalid_auth": {
+      "message": "The command for {nickname} was not executed because Ecovacs rejected the API key."
+    },
+    "command_offline": {
+      "message": "The command for {nickname} was not executed because the mower is offline."
+    },
+    "command_unconfirmed": {
+      "message": "Ecovacs did not confirm the command for {nickname} ({error}). It is unknown whether the mower executes it, so check the mower."
+    },
+    "invalid_auth": {
+      "message": "Ecovacs rejected the API key."
+    },
+    "invalid_work_state": {
+      "message": "The answer of the Ecovacs Open API contains no work state ({details})."
+    },
+    "mower_offline": {
+      "message": "The mower is offline (errno={errno})."
+    },
+    "mower_timeout": {
+      "message": "The mower does not answer the Ecovacs cloud (errno={errno})."
+    },
+    "nickname_not_found": {
+      "message": "No single loaded entry belongs to a mower with the name {nickname}. Pick the mower as target instead."
+    },
+    "no_mower_targeted": {
+      "message": "The target contains no mower of this integration."
+    },
+    "pause_rejected": {
+      "message": "{nickname} could not be paused: {error}"
+    },
+    "refresh_failed": {
+      "message": "The current state of {nickname} could not be read."
+    },
+    "return_rejected": {
+      "message": "{nickname} could not be sent to the station: {error}"
+    },
+    "start_rejected": {
+      "message": "{nickname} could not start mowing: {error}"
+    },
+    "update_failed": {
+      "message": "The Ecovacs Open API reported an error: {error}"
     }
   }
 }
